@@ -19,7 +19,7 @@ TEXT = {"monthly": "Monthly", "quarterly": "Quarterly", "half-yearly": "Half-yea
         "category_table": "Category breakdown",
         "series_limit": "Only the 400 most recent transactions per payee were checked.",
         "truncated": "The transaction history was truncated. Results are incomplete.",
-        "empty": "No active recurring payments detected. Monthly payments need entries in two consecutive months and a recent payment. Select a longer period if necessary."}
+        "empty": "No active recurring payments detected. Monthly payments need at least two roughly monthly entries and a recent payment. Select a longer period if necessary."}
 
 
 
@@ -44,7 +44,11 @@ def active_series(entries, interval, as_of):
         last_month = last.year * 12 + last.month
         previous = entries[-2][0]
         previous_month = previous.year * 12 + previous.month
-        return current_month - last_month in (0, 1) and last_month - previous_month == 1
+        gap = (last - previous).days
+        # A weekend or bank processing can move a month-end payment into
+        # the next calendar month, leaving a calendar month apparently empty.
+        consecutive = last_month - previous_month == 1 or (last_month - previous_month == 2 and 24 <= gap <= 38)
+        return current_month - last_month in (0, 1) and consecutive
     months = {"quarterly": 3, "half-yearly": 6, "yearly": 12}[key]
     target = last.year * 12 + last.month - 1 + months
     year, zero_month = divmod(target, 12)
@@ -75,8 +79,31 @@ def detect(rows, categories, currency, as_of):
             continue
         if payee and amount is not None and day <= as_of:
             groups[(tx.get("account_id"), " ".join(payee.casefold().split()))].append((day, amount, payee, tx.get("category_id")))
+    # Bridge an apparent account migration only when the older account has an
+    # established history and all activity on the newer account starts later.
+    # Overlapping account histories remain separate.
+    by_payee = defaultdict(list)
+    for (account, payee), entries in groups.items():
+        by_payee[payee].append((account, entries))
+    migrated = set()
+    for payee, accounts in by_payee.items():
+        if len(accounts) != 2:
+            continue
+        (old_account, old_entries), (new_account, new_entries) = sorted(
+            accounts, key=lambda pair: min(entry[0] for entry in pair[1]))
+        if len(old_entries) < 2:
+            continue
+        new_day = min(entry[0] for entry in new_entries)
+        old_day = max(entry[0] for entry in old_entries)
+        old_last = max(old_entries, key=lambda entry: entry[0])
+        new_first = min(new_entries, key=lambda entry: entry[0])
+        similar = abs(new_first[1] - old_last[1]) <= max(Decimal("1"), old_last[1] * Decimal("0.30"))
+        if similar and 0 < (new_day - old_day).days <= 38:
+            groups[(old_account, payee)].extend(new_entries)
+            del groups[(new_account, payee)]
+            migrated.add((old_account, payee))
     found = []
-    for entries in groups.values():
+    for group_key, entries in groups.items():
         entries.sort(key=lambda item: item[0])
         # Bound work for very high-volume merchants. The report warns if this occurs.
         entries = entries[-400:]
@@ -138,7 +165,16 @@ def detect(rows, categories, currency, as_of):
             if len(matched) < len(recent):
                 recent_months = {(entry[0].year, entry[0].month) for entry in recent}
                 matched_months = {(entry[0].year, entry[0].month) for entry in matched}
-                if (len(matched) < 3 or 2 * len(matched) <= len(recent)
+                # An account change can coincide with a tariff change. Accept
+                # the two latest matching cycles only if an older regular pair
+                # independently establishes that this was a recurring payee.
+                older = [entry for entry in recent if entry[0] < selected[0][0]]
+                established_before = any(24 <= (b[0] - a[0]).days <= 38
+                                         and abs(b[1] - a[1]) <= max(Decimal("1"), a[1] * Decimal("0.30"))
+                                         for a, b in zip(older, older[1:]))
+                migration_with_price_change = (group_key in migrated and len(matched) == 2
+                                               and matched == recent[-2:] and established_before)
+                if not migration_with_price_change and (len(matched) < 3 or 2 * len(matched) <= len(recent)
                         or 3 * len(matched_months) < 2 * len(recent_months)):
                     continue
         if active_series(selected, interval, as_of):
