@@ -223,6 +223,57 @@ class ReportTest(unittest.TestCase):
         table = next(b for b in plugin.report(params, None)["blocks"] if b.get("title") == "Possible recurring payments")
         self.assertEqual(table["rows"][0]["last"], "2025-10-01")
 
+    def test_account_migration_keeps_established_monthly_series(self):
+        from datetime import date
+        from fixed_costs import detect
+        rows = [tx(day, "17.02", "Optician", account_id="old") for day in
+                ("2026-08-18", "2026-09-18", "2026-10-20", "2026-11-09")]
+        rows += [tx("2026-10-21", "1", "Optician", account_id="old"),
+                 tx("2026-11-18", "17.02", "Optician", account_id="new")]
+        found = detect(rows, [], "EUR", date(2026, 12, 1))
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0][0][-1][0].isoformat(), "2026-11-18")
+
+    def test_month_end_shift_across_two_calendar_months(self):
+        from datetime import date
+        from fixed_costs import detect
+        rows = [tx("2026-09-01", "57", "Utility", account_id="old"),
+                tx("2026-09-29", "57", "Utility", account_id="old"),
+                tx("2026-10-30", "121", "Utility", account_id="old"),
+                tx("2026-12-01", "106", "Utility", account_id="new")]
+        found = detect(rows, [], "EUR", date(2026, 12, 1))
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0][0][-1][1], __import__("decimal").Decimal("106"))
+
+    def test_account_migration_does_not_double_count_after_next_payment(self):
+        from datetime import date
+        from fixed_costs import detect
+        rows = [tx(day, "17.02", "Optician", account_id="old") for day in
+                ("2026-08-18", "2026-09-18", "2026-10-20", "2026-11-09")]
+        rows += [tx(day, "17.02", "Optician", account_id="new") for day in
+                 ("2026-11-18", "2026-12-18")]
+        found = detect(rows, [], "EUR", date(2026, 12, 20))
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0][0][-1][0].isoformat(), "2026-12-18")
+
+    def test_overlapping_account_series_are_not_merged(self):
+        from datetime import date
+        from fixed_costs import detect
+        rows = [tx(day, "10", "Service", account_id=account)
+                for account in ("a", "b") for day in
+                ("2026-09-02", "2026-10-02", "2026-11-02")]
+        self.assertEqual(len(detect(rows, [], "EUR", date(2026, 11, 20))), 2)
+
+    def test_unrelated_new_account_payment_is_not_merged(self):
+        from datetime import date
+        from fixed_costs import detect
+        rows = [tx(day, "10", "Service", account_id="old") for day in
+                ("2026-09-02", "2026-10-02", "2026-11-02")]
+        rows += [tx("2026-11-20", "1000", "Service", account_id="new")]
+        found = detect(rows, [], "EUR", date(2026, 11, 22))
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0][0][-1][0].isoformat(), "2026-11-02")
+
     def test_future_transactions_do_not_hide_current_series(self):
         rows = [tx(day) for day in ("2025-09-01", "2025-10-01", "2026-02-01", "2026-03-01")]
         params = {"start_date": "2025-01-01", "end_date": "2026-04-01", "today": "2025-11-22", "currency": "EUR",
