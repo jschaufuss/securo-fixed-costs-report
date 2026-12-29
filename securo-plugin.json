@@ -5,7 +5,7 @@
     "en": "Finds potentially recurring expenses and shows their monthly cost.",
     "de": "Findet möglicherweise wiederkehrende Ausgaben und zeigt ihre monatlichen Kosten."
   },
-  "version": "1.1.1",
+  "version": "1.2.0",
   "repository": "https://github.com/jschaufuss/securo-fixed-costs-report",
   "license": "MIT",
   "min_securo_version": "0.22.0",
