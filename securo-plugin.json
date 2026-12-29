@@ -1,7 +1,10 @@
 {
   "id": "jschaufuss/securo-fixed-costs-report",
-  "name": "Fixed Costs and Subscriptions",
-  "description": "Finds potentially recurring expenses and shows their monthly cost.",
+  "name": {"en": "Fixed Costs and Subscriptions", "de": "Fixkosten und Abos"},
+  "description": {
+    "en": "Finds potentially recurring expenses and shows their monthly cost.",
+    "de": "Findet möglicherweise wiederkehrende Ausgaben und zeigt ihre monatlichen Kosten."
+  },
   "version": "1.1.1",
   "repository": "https://github.com/jschaufuss/securo-fixed-costs-report",
   "license": "MIT",
@@ -12,18 +15,18 @@
   "api_scopes": [
     {
       "scope": "transactions:read",
-      "purpose": "Recognize recurring expenses from transaction history."
+      "purpose": {"en": "Recognize recurring expenses from transaction history.", "de": "Wiederkehrende Ausgaben aus den Umsätzen erkennen."}
     },
     {
       "scope": "categories:read",
-      "purpose": "Exclude ignored and transfer categories."
+      "purpose": {"en": "Exclude ignored and transfer categories.", "de": "Ignorierte und Umbuchungs-Kategorien ausschließen."}
     }
   ],
   "contributes": {
     "widgets": [
       {
         "key": "recurring-payments",
-        "name": {"en": "Recurring payments"},
+        "name": {"en": "Recurring payments", "de": "Wiederkehrende Zahlungen"},
         "code": true,
         "inputs": ["transactions", "categories"],
         "width": "half",
@@ -31,7 +34,7 @@
       },
       {
         "key": "monthly-fixed-costs",
-        "name": {"en": "Monthly fixed costs"},
+        "name": {"en": "Monthly fixed costs", "de": "Monatliche Fixkosten"},
         "code": true,
         "inputs": ["transactions", "categories"],
         "width": "third",
@@ -39,7 +42,7 @@
       },
       {
         "key": "annual-fixed-costs",
-        "name": {"en": "Annual fixed costs"},
+        "name": {"en": "Annual fixed costs", "de": "Jährliche Fixkosten"},
         "code": true,
         "inputs": ["transactions", "categories"],
         "width": "third",
@@ -47,7 +50,7 @@
       },
       {
         "key": "recurring-payments-compact",
-        "name": {"en": "Recurring payments list"},
+        "name": {"en": "Recurring payments list", "de": "Liste wiederkehrender Zahlungen"},
         "code": true,
         "inputs": ["transactions", "categories"],
         "width": "third",
@@ -58,7 +61,8 @@
       {
         "key": "fixed-costs",
         "name": {
-          "en": "Fixed costs and subscriptions"
+          "en": "Fixed costs and subscriptions",
+          "de": "Fixkosten und Abos"
         },
         "code": true,
         "inputs": [
