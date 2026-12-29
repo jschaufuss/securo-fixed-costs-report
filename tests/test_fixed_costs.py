@@ -11,7 +11,7 @@ def tx(day, amount="10", payee="Streaming", **overrides):
 
 def report(rows, **kwargs):
     latest = max((row["date"] for row in rows if row.get("date")), default="2025-12-31")
-    params = {"start_date": "2024-01-01", "end_date": "2025-12-31", "today": latest, "currency": "EUR", "lang": "de",
+    params = {"start_date": "2024-01-01", "end_date": "2025-12-31", "today": latest, "currency": "EUR", "lang": kwargs.get("lang", "en"),
               "data": {"transactions": {"rows": rows, "truncated": kwargs.get("truncated", False)}, "categories": []}}
     return plugin.report(params, None)["blocks"]
 
@@ -98,7 +98,7 @@ class ReportTest(unittest.TestCase):
     def test_chart_uses_latest_category(self):
         rows = [tx("2025-01-01", category_id="old"), tx("2025-02-01", category_id="new"),
                 tx("2025-03-01", "11", category_id="new")]
-        params = {"start_date": "2025-01-01", "end_date": "2025-04-30", "currency": "EUR", "lang": "de",
+        params = {"start_date": "2025-01-01", "end_date": "2025-04-30", "currency": "EUR", "lang": "en",
                   "data": {"transactions": {"rows": rows, "truncated": False},
                            "categories": [{"id": "old", "name": "Alt"}, {"id": "new", "name": "Streaming"}]}}
         blocks = plugin.report(params, None)["blocks"]
@@ -304,6 +304,35 @@ class ReportTest(unittest.TestCase):
                        {"status": "pending"}, {"type": "transfer"}):
             rows = [tx("2025-01-01", **change), tx("2025-02-01", **change), tx("2025-03-01", **change)]
             self.assertEqual(report(rows)[1]["value"], 0)
+
+
+class LanguageTest(unittest.TestCase):
+    rows = [tx("2025-01-01"), tx("2025-02-01"), tx("2025-03-01")]
+
+    def test_report_is_german_for_german_readers(self):
+        blocks = report(self.rows, lang="de")
+        self.assertEqual(blocks[0]["label"], "Geschätzte monatliche Kosten")
+        table = next(b for b in blocks if b.get("title") == "Mögliche wiederkehrende Zahlungen")
+        self.assertEqual(table["rows"][0]["interval"], "Monatlich")
+        self.assertEqual([c["label"] for c in table["columns"]][:2], ["Empfänger", "Kategorie"])
+        self.assertEqual(table["rows"][0]["category"], "Ohne Kategorie")
+
+    def test_region_variant_and_unknown_language(self):
+        self.assertEqual(report(self.rows, lang="de-DE")[0]["label"], "Geschätzte monatliche Kosten")
+        self.assertEqual(report(self.rows, lang="fr")[0]["label"], "Estimated monthly cost")
+        self.assertEqual(report(self.rows, lang=None)[0]["label"], "Estimated monthly cost")
+
+    def test_widget_is_german_including_notices_and_empty_text(self):
+        params = {"widget": "recurring-payments", "start_date": "2024-04-01", "end_date": "2025-03-31",
+                  "today": "2025-03-31", "currency": "EUR", "lang": "de",
+                  "data": {"transactions": {"rows": self.rows, "truncated": True}, "categories": []}}
+        blocks = plugin.widget(params, None)["blocks"]
+        self.assertIn({"type": "text", "text": "Der Umsatzverlauf wurde gekürzt. Die Ergebnisse sind unvollständig."},
+                      blocks)
+        self.assertTrue(any(b["type"] == "table" for b in blocks))
+        params["data"]["transactions"]["rows"] = []
+        texts = [b["text"] for b in plugin.widget(params, None)["blocks"] if b["type"] == "text"]
+        self.assertTrue(any(text.startswith("Keine aktiven wiederkehrenden Zahlungen") for text in texts))
 
 
 if __name__ == "__main__":
